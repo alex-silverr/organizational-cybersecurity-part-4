@@ -12,3 +12,5 @@ This script was created exclusively for learning purposes. It is intended to be 
 
 ##
 - [Kaggle repository for the fragment of Kali's rockyou wordlist](https://www.kaggle.com/datasets/wjburns/common-password-list-rockyoutxt/data)
+- https://www.bytebase.com/reference/mariadb/how-to/how-to-install-mariadb-using-docker/
+- 

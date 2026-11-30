@@ -23,6 +23,7 @@ class StateDict(TypedDict):
     mode: Literal["dictionary", "brute_force"]
     users: List[str]
     credentials_found: List[tuple[str, str]]
+    failed_attempts: List[tuple[str, str]]
     connection: Connection
     tables: List[str]
     tokens_found: List[str]

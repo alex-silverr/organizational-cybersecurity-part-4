@@ -59,6 +59,7 @@ def dictionary_node(state: StateDict) -> StateDict:
                 # Ignores mariadb errors, as this is the result
                 #   of the failed login attempts. 
                 except mariadb.Error:
+                    state["failed_attempts"] += [(user, candidate)]
                     pass
         
         # If no credentials were found, direct to failure state       

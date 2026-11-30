@@ -87,7 +87,11 @@ def main():
     # Invokes graph with the data structure created with
     #   terminal script call arguments, and builds a readable
     #   report with the result
-    print(build_report(app.invoke(data)))
+    
+    # print(build_report(app.invoke(data)))
+    r = app.invoke(data)
+    # print(r)
+    print(build_report(r))
 
 if __name__ == "__main__":
     main()

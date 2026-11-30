@@ -24,6 +24,9 @@ def validate_node(state: StateDict) -> StateDict:
         state["credentials_found"] = []
         state["tokens_found"] = []
 
+        # Initializes list of faield attempts
+        state["failed_attempts"] = []
+
         # Verifies if the verbose tag was passed as true, otherwise initialize as false
         if not state.get("verbose"):
             state["verbose"] = False
