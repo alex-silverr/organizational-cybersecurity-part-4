@@ -1,0 +1,38 @@
+version: '3'
+services:
+  python:
+    build: .
+    container_name: python
+    tty: true
+    # restart: always
+    ports:
+      - '127.0.0.1:8080:8080'
+    depends_on:
+      - mariadb
+    networks:
+      - internal
+  
+  mariadb:
+    image: mariadb
+    container_name: mariadb
+    restart: always
+    environment:
+      MARIADB_ROOT_PASSWORD: ${SECRET_ROOT_PW}
+      MARIADB_DATABASE: testdb
+      MARIADB_USER: ${SAMPLE_USER}
+      MARIADB_PASSWORD: ${SAMPLE_PASSWORD}
+    ports:
+      - '127.0.0.1:3306:3306'
+    volumes:
+      - mariadb_data:/var/lib/mysql
+      - type: bind
+        source: ./sql-scripts
+        target: /media
+    networks:
+      - internal
+
+volumes:
+  mariadb_data:
+
+networks:
+  internal:

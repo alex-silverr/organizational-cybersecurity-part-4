@@ -9,3 +9,6 @@ Khawaja Abdul Moiz - 20089410
 This script was created exclusively for learning purposes. It is intended to be used only for a college project and in-classroom demonstration. It is designed to perform an attack on a MariaDB database being executed locally and should not be used in other circumstances.
 
 ![finite state machine graph structure](./graph.png)
+
+##
+- [Kaggle repository for the fragment of Kali's rockyou wordlist](https://www.kaggle.com/datasets/wjburns/common-password-list-rockyoutxt/data)
