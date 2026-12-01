@@ -2,6 +2,7 @@ import argparse
 from nodes.statestructure import StateDict
 from conf import DEFAULT_MAX_ATTEMPTS
 from graph import makegraph
+from digest import digest_run
 
 def build_report(result: StateDict):
     """
@@ -88,10 +89,12 @@ def main():
     #   terminal script call arguments, and builds a readable
     #   report with the result
     
-    # print(build_report(app.invoke(data)))
     r = app.invoke(data)
-    # print(r)
     print(build_report(r))
+    try:
+        digest_run(r)
+    except Exception as e:
+        print(f"Results could not be saved to the database: {e}")
 
 if __name__ == "__main__":
     main()

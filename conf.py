@@ -17,3 +17,5 @@ GENERATED_PWD_LEN = 10
 ROCKYOU_PWDS_PATH = Path(__file__).parent / 'files/rockyou_fragment.txt'
 
 # SIMPLE_PWDS_PATH = ''
+DIGEST_DB_USER = "runwrite"
+DIGEST_DB_PASSWORD = "scryptkey"
