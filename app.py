@@ -47,14 +47,14 @@ def load_dashboard_data():
 
     tokens = conn.query('SELECT * from FoundTokens;', ttl=600)
 
-    scanned_tables = conn.query('SELECT * from TablesSearched;', ttl=600)
+    # scanned_tables = conn.query('SELECT * from TablesSearched;', ttl=600)
 
     modes = conn.query('SELECT * from Mode;')
 
-    return executions, successes, failures, tokens, scanned_tables, success_runs, fail_runs, modes
+    return executions, successes, failures, tokens, success_runs, fail_runs, modes
 
 # LOAD DATA
-executions, successes, failures, tokens, scanned_tables, success_runs, fail_runs, modes = load_dashboard_data()
+executions, successes, failures, tokens, success_runs, fail_runs, modes = load_dashboard_data()
 
 # DASHBOARD HEADER
 st.title("🛡️ Cybersecurity Execution Dashboard")
@@ -70,12 +70,11 @@ st.caption(
 # )
 
 # NAVIGATION TABS
-home, run_details, credentials_tab, tokens_tab, scanned_tab = st.tabs([
+home, run_details, credentials_tab, tokens_tab = st.tabs([
     "🏠 Home",
     "🕒 Executions",
     "🔑 Credentials",
-    "🎟️ Tokens",
-    "🗄️ Scanned Tables"
+    "🎟️ Tokens"
 ])
 
 # HOME TAB
@@ -414,10 +413,9 @@ with run_details:
         )
 
 # CREDENTIALS TAB
-
 with credentials_tab:
 
-    st.header("Credential Attempt History")
+    st.header("Credential Discovery History")
 
     outcome = st.radio(
         "Filter by Result",
@@ -425,58 +423,62 @@ with credentials_tab:
         horizontal=True
     )
 
-    combined = pd.concat(
-        [successes, failures],
-        ignore_index=True
-    )
+    creds_list = pd.DataFrame()
 
     if outcome == "Successful":
 
-        combined = combined.loc[
-            combined["result"] == "success"
-        ]
+        creds_list = successes.select(
+            "username", "passwd"
+        ).drop_duplicates()
 
     elif outcome == "Failed":
 
-        combined = combined.loc[
-            combined["result"] == "failure"
-        ]
+        creds_list = failures.select(
+            "username", "passwd"
+        ).drop_duplicates()
+
+    else:
+        creds_list = pd.concat(
+            [successes, failures],
+            ignore_index=True
+        ).select(
+            "username", "passwd"
+        ).drop_duplicates()
+
 
     st.dataframe(
-        combined.sort_values(
-            "id",
-            ascending=False
-        ),
+        creds_list,
         use_container_width=True,
-        hide_index=True
+        hide_index=True,
+        column_config={
+            "username": st.column_config.Column(
+                label="Username",
+                disabled=True
+            ),
+            "passwd": st.column_config.Column(
+                label="Password",
+                disabled=True
+            )
+        }
     )
 
 # TOKENS TAB
-
 with tokens_tab:
 
-    st.header("Discovered Token History")
-
-    st.caption(
-        "Only masked token previews are displayed."
-    )
+    st.header("Token Discovery History")
 
     st.dataframe(
-        tokens,
+        tokens.select(
+            "token"
+        ).drop_duplicates(),
         use_container_width=True,
-        hide_index=True
-    )
-
-# SCANNED TABLES TAB
-
-with scanned_tab:
-
-    st.header("Scanned Database Tables")
-
-    st.dataframe(
-        scanned_tables,
-        use_container_width=True,
-        hide_index=True
+        hide_index=True,
+        column_config={
+            "token": st.column_config.Column(
+                label="Token",
+                disabled=True
+            )
+        }
     )
 
 # FOOTER
