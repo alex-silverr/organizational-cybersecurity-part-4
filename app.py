@@ -18,10 +18,22 @@ conn = st.connection("mariadb", type="sql")
 @st.cache_data
 def load_dashboard_data():
 
-    executions = conn.query('SELECT RunHistory.id, Mode.mode, RunHistory.success  \
-                            FROM RunHistory  \
-                            LEFT JOIN Mode  \
-                            ON Mode.id = RunHistory.mode;', ttl=600)
+    executions = conn.query("SELECT RunHistory.id, RunHistory.run_on, Mode.mode, \
+                            CASE \
+                                WHEN success = 1 \
+                                THEN 'success' \
+                                ELSE 'failure' \
+                            END AS script_success,\
+                            (\
+                                SELECT COUNT(*) FROM SuccessCredentials\
+                                WHERE run = RunHistory.id\
+                            ) AS successful_attempts,\
+                            (\
+                                SELECT COUNT(*) FROM FailureCredentials\
+                                WHERE run = RunHistory.id\
+                            ) AS failed_attempts\
+                            FROM RunHistory \
+                            LEFT JOIN Mode ON Mode.id = RunHistory.mode;", ttl=600)
 
     success_runs = conn.query('SELECT * from RunHistory \
                             WHERE success = 1;', ttl=600)
@@ -52,10 +64,10 @@ st.caption(
     "discovered tokens and database scanning results"
 )
 
-st.info(
-    "Demo mode: displaying fictional laboratory records. "
-    "Database integration is not configured yet."
-)
+# st.info(
+#     "Demo mode: displaying fictional laboratory records. "
+#     "Database integration is not configured yet."
+# )
 
 # NAVIGATION TABS
 home, run_details, credentials_tab, tokens_tab, scanned_tab = st.tabs([
@@ -184,38 +196,77 @@ with home:
                 "id",
                 ascending=False
             ).select(
-                "mode", "success"
+                "run_on", "mode", "script_success"
             ).head(5),
             use_container_width=True,
-            hide_index=True
+            hide_index=True,
+            column_config={
+                "run_on": st.column_config.Column(
+                    label="Timestamp",
+                    disabled=True
+                ),
+                "mode": st.column_config.Column(
+                    label="Script Mode",
+                    disabled=True
+                ),
+                "script_success": st.column_config.Column(
+                    label="Script Result",
+                    disabled=True
+                )
+            }
         )
 
 
     st.divider()
+    display_home_creds, display_home_tokens = st.columns([1.2, 1])
 
-    # SUCCESSFUL CREDENTIALS
-    st.subheader("✅ Successful Credential Records")
+    with display_home_creds:
 
-    st.dataframe(
-        successes[[
-            "id",
-            "username",
-            "passwd"
-        ]],
-        use_container_width=True,
-        hide_index=True
-    )
+        # SUCCESSFUL CREDENTIALS
+        st.subheader("✅ Credentials Found")
 
-    st.divider()
+        st.dataframe(
+            successes.sort_values(
+                "id",
+                ascending=False
+            ).select(
+                "username", "passwd"
+            ).head(10),
+            use_container_width=True,
+            hide_index=True,
+            column_config={
+                "username": st.column_config.Column(
+                    label="Username",
+                    disabled=True
+                ),
+                "passwd": st.column_config.Column(
+                    label="Password",
+                    disabled=True
+                )
+            }
+        )
 
-    # DISCOVERED TOKENS
-    st.subheader("🎟️ Discovered Token Records")
+    with display_home_tokens:
 
-    st.dataframe(
-        tokens,
-        use_container_width=True,
-        hide_index=True
-    )
+        # DISCOVERED TOKENS
+        st.subheader("🎟️ Tokens Discovered")
+
+        st.dataframe(
+            tokens.sort_values(
+                "id",
+                ascending=False
+            ).select(
+                "token"
+            ).head(10),
+            use_container_width=True,
+            hide_index=True,
+            column_config={
+                "token": st.column_config.Column(
+                    label="Token",
+                    disabled=True
+                )
+            }
+        )
 
 # EXECUTIONS TAB
 
@@ -235,31 +286,56 @@ with run_details:
         executions["id"] == selected_run
     ]
 
-    st.subheader("Execution Information")
-
     st.dataframe(
-        selected_exec,
+        selected_exec.sort_values(
+            "id",
+            ascending=False
+        ).select(
+            "run_on", "mode", "script_success", "successful_attempts", "failed_attempts"
+        ),
         use_container_width=True,
-        hide_index=True
+        hide_index=True,
+        column_config={
+            "run_on": st.column_config.Column(
+                label="Timestamp",
+                disabled=True
+            ),
+            "mode": st.column_config.Column(
+                label="Mode",
+                disabled=True
+            ),
+            "script_success": st.column_config.Column(
+                label="Script Result",
+                disabled=True
+            ),
+            "successful_attempts": st.column_config.Column(
+                label="№ Successful Login Attempts",
+                disabled=True
+            ),
+            "failed_attempts": st.column_config.Column(
+                label="№ Failed Login Attempts",
+                disabled=True
+            )
+        }
     )
+
+    st.divider()
+
+    st.subheader("Run Information")
 
     # Filter data for selected execution
 
-    run_successes = successes.loc[
-        successes["id"] == selected_run
-    ]
+    run_successes = successes.filter(
+        cond=successes["run"] == selected_run
+        )
 
-    run_failures = failures.loc[
-        failures["id"] == selected_run
-    ]
+    run_failures = failures.filter(
+        cond=failures["run"] == selected_run
+    )
 
-    run_tokens = tokens.loc[
-        tokens["id"] == selected_run
-    ]
-
-    run_tables = scanned_tables.loc[
-        scanned_tables["id"] == selected_run
-    ]
+    run_tokens = tokens.filter(
+        cond=tokens["run"] == selected_run
+    )
 
     a, b, c = st.columns(3)
 
@@ -267,15 +343,12 @@ with run_details:
     b.metric("Failed Attempts", len(run_failures))
     c.metric("Tokens Found", len(run_tokens))
 
-    st.divider()
-
     # Individual execution tabs
 
-    success_view, failed_view, token_view, table_view = st.tabs([
+    success_view, failed_view, token_view = st.tabs([
         "✅ Successful Pairs",
         "❌ Failed Pairs",
         "🎟️ Tokens",
-        "🗄️ Scanned Tables"
     ])
 
     with success_view:
@@ -283,9 +356,21 @@ with run_details:
         st.subheader("Successful Credentials")
 
         st.dataframe(
-            run_successes,
+            run_successes.select(
+                "username", "passwd"
+            ),
             use_container_width=True,
-            hide_index=True
+            hide_index=True,
+            column_config={
+                "username": st.column_config.Column(
+                    label="Username",
+                    disabled=True
+                ),
+                "passwd": st.column_config.Column(
+                    label="Password",
+                    disabled=True
+                )
+            }
         )
 
     with failed_view:
@@ -293,9 +378,21 @@ with run_details:
         st.subheader("Failed Credentials")
 
         st.dataframe(
-            run_failures,
+            run_failures.select(
+                "username", "passwd"
+            ),
             use_container_width=True,
-            hide_index=True
+            hide_index=True,
+            column_config={
+                "username": st.column_config.Column(
+                    label="Username",
+                    disabled=True
+                ),
+                "passwd": st.column_config.Column(
+                    label="Password",
+                    disabled=True
+                )
+            }
         )
 
     with token_view:
@@ -303,19 +400,17 @@ with run_details:
         st.subheader("Tokens Discovered")
 
         st.dataframe(
-            run_tokens,
+            run_tokens.select(
+                "token"
+            ),
             use_container_width=True,
-            hide_index=True
-        )
-
-    with table_view:
-
-        st.subheader("Database Tables Scanned")
-
-        st.dataframe(
-            run_tables,
-            use_container_width=True,
-            hide_index=True
+            hide_index=True,
+            column_config={
+                "token": st.column_config.Column(
+                    label="Token",
+                    disabled=True
+                )
+            }
         )
 
 # CREDENTIALS TAB

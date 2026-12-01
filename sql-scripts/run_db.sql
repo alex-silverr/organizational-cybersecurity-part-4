@@ -22,6 +22,7 @@ CREATE TABLE IF NOT EXISTS RunHistory (
     id int AUTO_INCREMENT PRIMARY KEY,
     mode int NOT NULL,
     success TINYINT(1) NOT NULL,
+    run_on timestamp NOT NULL DEFAULT current_timestamp(),
     CONSTRAINT fk_mode
     FOREIGN KEY (mode)
     REFERENCES Mode(id)
