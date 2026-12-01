@@ -11,79 +11,40 @@ st.set_page_config(
     layout="wide"
 )
 
-# SAMPLE DATA
-# Replace this function with database queries later.
-# Passwords and tokens are masked for safety.
+# DATABASE CONNECTION
+conn = st.connection("mariadb", type="sql")
 
+# LOAD DATA
 @st.cache_data
 def load_dashboard_data():
 
-    executions = pd.DataFrame([
-        {"execution_id": 1, "started_at": "2026-11-25 09:00", "status": "completed", "scope": "Authorized Lab A"},
-        {"execution_id": 2, "started_at": "2026-11-26 10:15", "status": "completed", "scope": "Authorized Lab A"},
-        {"execution_id": 3, "started_at": "2026-11-27 11:30", "status": "completed", "scope": "Authorized Lab B"},
-        {"execution_id": 4, "started_at": "2026-11-28 14:05", "status": "completed", "scope": "Authorized Lab B"},
-        {"execution_id": 5, "started_at": "2026-11-30 16:40", "status": "completed", "scope": "Authorized Lab A"},
-    ])
+    executions = conn.query('SELECT RunHistory.id, Mode.mode, RunHistory.success  \
+                            FROM RunHistory  \
+                            LEFT JOIN Mode  \
+                            ON Mode.id = RunHistory.mode;', ttl=600)
 
-    successes = pd.DataFrame([
-        {"execution_id": 1, "username": "lab_alice", "password": "********", "result": "success"},
-        {"execution_id": 2, "username": "lab_bob", "password": "********", "result": "success"},
-        {"execution_id": 3, "username": "lab_alice", "password": "********", "result": "success"},
-        {"execution_id": 4, "username": "lab_dana", "password": "********", "result": "success"},
-        {"execution_id": 5, "username": "lab_erin", "password": "********", "result": "success"},
-    ])
+    success_runs = conn.query('SELECT * from RunHistory \
+                            WHERE success = 1;', ttl=600)
 
-    failures = pd.DataFrame([
-        {
-            "execution_id": run,
-            "username": f"lab_user_{i:02d}",
-            "password": "********",
-            "result": "failure"
-        }
-        for run, count in [
-            (1, 7), (2, 8), (3, 5), (4, 6), (5, 9)
-        ]
-        for i in range(1, count + 1)
-    ])
+    fail_runs = conn.query('SELECT * from RunHistory \
+                            WHERE success = 0;', ttl=600)
 
-    tokens = pd.DataFrame([
-        {
-            "execution_id": 2,
-            "token_reference": "token-001",
-            "token_preview": "********a1f2",
-            "kind": "Lab API token"
-        },
-        {
-            "execution_id": 4,
-            "token_reference": "token-002",
-            "token_preview": "********c3d4",
-            "kind": "Lab session token"
-        },
-        {
-            "execution_id": 5,
-            "token_reference": "token-003",
-            "token_preview": "********e5f6",
-            "kind": "Lab API token"
-        },
-    ])
+    successes = conn.query('SELECT * from SuccessCredentials;', ttl=600)
 
-    scanned_tables = pd.DataFrame([
-        {"execution_id": 1, "table_name": "sample_accounts"},
-        {"execution_id": 2, "table_name": "sample_accounts"},
-        {"execution_id": 3, "table_name": "sample_users"},
-        {"execution_id": 4, "table_name": "sample_users"},
-        {"execution_id": 5, "table_name": "sample_accounts"},
-    ])
+    failures = conn.query('SELECT * from FailureCredentials;', ttl=600)
 
-    return executions, successes, failures, tokens, scanned_tables
+    tokens = conn.query('SELECT * from FoundTokens;', ttl=600)
+
+    scanned_tables = conn.query('SELECT * from TablesSearched;', ttl=600)
+
+    modes = conn.query('SELECT * from Mode;')
+
+    return executions, successes, failures, tokens, scanned_tables, success_runs, fail_runs, modes
 
 # LOAD DATA
-
-executions, successes, failures, tokens, scanned_tables = load_dashboard_data()
+executions, successes, failures, tokens, scanned_tables, success_runs, fail_runs, modes = load_dashboard_data()
 
 # DASHBOARD HEADER
-
 st.title("🛡️ Cybersecurity Execution Dashboard")
 
 st.caption(
@@ -97,7 +58,6 @@ st.info(
 )
 
 # NAVIGATION TABS
-
 home, run_details, credentials_tab, tokens_tab, scanned_tab = st.tabs([
     "🏠 Home",
     "🕒 Executions",
@@ -107,7 +67,6 @@ home, run_details, credentials_tab, tokens_tab, scanned_tab = st.tabs([
 ])
 
 # HOME TAB
-
 with home:
 
     st.header("Dashboard Overview")
@@ -116,17 +75,22 @@ with home:
     failure_count = len(failures)
     attempt_count = success_count + failure_count
 
+    success_runs_count = len(success_runs)
+    fail_runs_count = len(fail_runs)
+
     success_rate = (
         success_count / attempt_count * 100
         if attempt_count else 0
     )
 
-    col1, col2, col3, col4 = st.columns(4)
+    col1, col2, col3, col4, col5, col6 = st.columns(6)
 
     col1.metric("Total Executions", len(executions))
-    col2.metric("Successful Attempts", success_count)
-    col3.metric("Failed Attempts", failure_count)
-    col4.metric("Success Rate", f"{success_rate:.1f}%")
+    col2.metric("Successful Executions", len(success_runs))
+    col3.metric("Failed Executions", len(fail_runs))
+    col4.metric("Successful Login Attempts", success_count)
+    col5.metric("Failed Login Attempts", failure_count)
+    col6.metric("Success Rate", f"{success_rate:.1f}%")
 
     st.divider()
 
@@ -138,63 +102,105 @@ with home:
 
         st.subheader("Success vs Failure Analysis")
 
-        chart_df = pd.DataFrame({
-            "Outcome": ["Successful", "Failed"],
-            "Attempts": [success_count, failure_count]
-        })
+        logins_tab, executions_tab = st.tabs([
+            "Login Attempts",
+            "Script Executions"
+        ])
+        with logins_tab:
+            chart_df = pd.DataFrame({
+                "Outcome": ["Successful", "Failed"],
+                "Attempts": [success_count, failure_count]
+            })
 
-        chart_choice = st.radio(
-            "Select Chart Type",
-            ["Bar Chart", "Pie Chart"],
-            horizontal=True
-        )
-
-        if chart_choice == "Bar Chart":
-
-            st.bar_chart(
-                chart_df.set_index("Outcome"),
-                y="Attempts"
+            login_chart_choice = st.radio(
+                "Chart Type",
+                ["Bar Chart", "Pie Chart"],
+                horizontal=True,
+                key="login_radio"
             )
 
-        else:
+            if login_chart_choice == "Bar Chart":
 
-            fig = px.pie(
-                chart_df,
-                names="Outcome",
-                values="Attempts",
-                hole=0.35,
-                title="Attempt Distribution"
+                st.bar_chart(
+                    chart_df.set_index("Outcome"),
+                    y="Attempts"
+                )
+
+            else:
+
+                fig = px.pie(
+                    chart_df,
+                    names="Outcome",
+                    values="Attempts",
+                    hole=0.35,
+                    title="Attempt Distribution"
+                )
+
+                st.plotly_chart(
+                    fig,
+                    use_container_width=True
+                )
+        with executions_tab:
+            chart_df = pd.DataFrame({
+                "Outcome": ["Successful", "Failed"],
+                "Attempts": [success_runs_count, fail_runs_count]
+            })
+
+            exec_chart_choice = st.radio(
+                "Chart Type",
+                ["Bar Chart", "Pie Chart"],
+                horizontal=True,
+                key="exec_radio"
             )
 
-            st.plotly_chart(
-                fig,
-                use_container_width=True
-            )
+            if exec_chart_choice == "Bar Chart":
+
+                st.bar_chart(
+                    chart_df.set_index("Outcome"),
+                    y="Attempts"
+                )
+
+            else:
+
+                fig = px.pie(
+                    chart_df,
+                    names="Outcome",
+                    values="Attempts",
+                    hole=0.35,
+                    title="Attempt Distribution"
+                )
+
+                st.plotly_chart(
+                    fig,
+                    use_container_width=True
+                )
 
     with right:
 
-        st.subheader("Recent Executions")
+        st.subheader("Latest Executions")
 
         st.dataframe(
             executions.sort_values(
-                "execution_id",
+                "id",
                 ascending=False
+            ).select(
+                "mode", "success"
             ).head(5),
             use_container_width=True,
             hide_index=True
         )
 
+
     st.divider()
 
     # SUCCESSFUL CREDENTIALS
-
     st.subheader("✅ Successful Credential Records")
 
     st.dataframe(
         successes[[
-            "execution_id",
+            "id",
             "username",
-            "password"
+            "passwd"
         ]],
         use_container_width=True,
         hide_index=True
@@ -203,7 +209,6 @@ with home:
     st.divider()
 
     # DISCOVERED TOKENS
-    
     st.subheader("🎟️ Discovered Token Records")
 
     st.dataframe(
@@ -221,13 +226,13 @@ with run_details:
     selected_run = st.selectbox(
         "Select Execution ID",
         sorted(
-            executions["execution_id"].tolist(),
+            executions["id"].tolist(),
             reverse=True
         )
     )
 
     selected_exec = executions.loc[
-        executions["execution_id"] == selected_run
+        executions["id"] == selected_run
     ]
 
     st.subheader("Execution Information")
@@ -241,19 +246,19 @@ with run_details:
     # Filter data for selected execution
 
     run_successes = successes.loc[
-        successes["execution_id"] == selected_run
+        successes["id"] == selected_run
     ]
 
     run_failures = failures.loc[
-        failures["execution_id"] == selected_run
+        failures["id"] == selected_run
     ]
 
     run_tokens = tokens.loc[
-        tokens["execution_id"] == selected_run
+        tokens["id"] == selected_run
     ]
 
     run_tables = scanned_tables.loc[
-        scanned_tables["execution_id"] == selected_run
+        scanned_tables["id"] == selected_run
     ]
 
     a, b, c = st.columns(3)
@@ -344,7 +349,7 @@ with credentials_tab:
 
     st.dataframe(
         combined.sort_values(
-            "execution_id",
+            "id",
             ascending=False
         ),
         use_container_width=True,
