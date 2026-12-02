@@ -284,7 +284,7 @@ def reload_body():
         st.dataframe(
             executions.sort_values(
                 "id",
-                ascending=False
+                ascending=True
             ).select(
                 "id", "run_on", "mode", "script_success", "successful_attempts", "failed_attempts"
             ),
