@@ -5,6 +5,8 @@ Muhammad Arshman Noor - 20096163\
 Alexandre Peres Oliveira da Silva - 20096284\
 Khawaja Abdul Moiz - 20089410
 
+This project was created referencing [the Professor's project](https://github.com/avokhuese/passwordlab_agent) as instructed in class.
+
 ## Disclaimer!
 This project was created **exclusively** for learning purposes. Its only intended use is for a college project and in-classroom demonstration. It is designed to perform an attack on a MariaDB database being executed locally.
 
